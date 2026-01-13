@@ -1,11 +1,17 @@
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 
-from matching.embeddings import get_embedding
-from matching.filters import passes_threshold
+from match.embeddings import get_embedding
+from match.filters import passes_threshold
 from utils.text import normalize_text
 
 from collections import Counter
+
+
+from utils.text import normalize_text
+from collections import Counter
+from sklearn.feature_extraction.text import TfidfVectorizer
+
 
 
 def calculate_similarity(candidate_text: str, job_text: str) -> float:
@@ -26,12 +32,10 @@ def calculate_similarity(candidate_text: str, job_text: str) -> float:
     return round(similarity * 100, 2)
 
 
-
-def explain_match(candidate_text: str, job_text: str) -> str:
+def explain_match(candidate_text: str, job_text: str, all_jobs_texts: list[str] = None) -> str:
     """
-    Weighted keyword explanation:
-    - Shows overlapping words
-    - Includes approximate importance based on frequency in job text
+    Weighted keyword explanation using TF-IDF:
+    - all_jobs_texts: corpus for TF-IDF to compute keyword importance
     """
     candidate_words = set(normalize_text(candidate_text).split())
     job_words_list = normalize_text(job_text).split()
@@ -41,14 +45,24 @@ def explain_match(candidate_text: str, job_text: str) -> str:
     if not overlapping_keywords:
         return "No direct keyword overlap"
 
+    # If corpus provided, compute TF-IDF weights
+    tfidf_weights = {}
+    if all_jobs_texts:
+        corpus = all_jobs_texts + [job_text]
+        vectorizer = TfidfVectorizer()
+        tfidf_matrix = vectorizer.fit_transform(corpus)
+        feature_names = vectorizer.get_feature_names_out()
+        # Last row corresponds to current job
+        last_row = tfidf_matrix[-1].toarray()[0]
+        tfidf_weights = dict(zip(feature_names, last_row))
+
     # Build weighted explanation
-    explanation_parts = [
-        f"{word} (weight: {job_counter[word]})"
-        for word in overlapping_keywords
-    ]
+    explanation_parts = []
+    for word in overlapping_keywords:
+        weight = tfidf_weights.get(word, job_counter[word])
+        explanation_parts.append(f"{word} (weight: {round(weight, 3)})")
 
     return "Matching keywords with weights: " + ", ".join(explanation_parts)
-
 
 
 def match_candidate_to_job(

@@ -2,12 +2,12 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 from typing import Optional, List
 
-from matching.engine import batch_match_candidate_to_jobs
+from match.engine import batch_match_candidate_to_jobs, explain_match
 
 app = FastAPI(
     title="AI Matching Engine",
-    description="Batch matching with top-N results and weighted keyword explanations",
-    version="1.2.0"
+    description="Batch matching with TF-IDF weighted explanations, top-N results, and threshold filtering",
+    version="1.3.0"
 )
 
 
@@ -39,15 +39,33 @@ def health_check():
 def batch_match(request: BatchMatchRequest):
     """
     Match a candidate to multiple jobs.
-    Returns top-N matches >= threshold with weighted keyword explanation.
+    Returns top-N matches >= threshold with TF-IDF weighted keyword explanation.
     """
     jobs_list = [{"job_id": job.job_id, "job_text": job.job_text} for job in request.jobs]
+    all_jobs_texts = [job["job_text"] for job in jobs_list]
 
-    results = batch_match_candidate_to_jobs(
-        candidate_text=request.candidate_text,
-        jobs=jobs_list,
-        threshold=request.threshold
-    )
+    results = []
+
+    # Batch match with explanations
+    for job in jobs_list:
+        score_result = batch_match_candidate_to_jobs(
+            candidate_text=request.candidate_text,
+            jobs=[job],
+            threshold=request.threshold
+        )
+
+        if score_result:
+            # Compute TF-IDF weighted explanation
+            job_text = job["job_text"]
+            explanation = explain_match(
+                candidate_text=request.candidate_text,
+                job_text=job_text,
+                all_jobs_texts=all_jobs_texts
+            )
+
+            match_item = score_result[0]  # batch_match returns a list
+            match_item["explanation"] = explanation
+            results.append(match_item)
 
     # Sort descending by match_score
     results.sort(key=lambda x: x["match_score"], reverse=True)

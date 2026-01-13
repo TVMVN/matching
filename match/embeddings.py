@@ -1,11 +1,12 @@
 from sentence_transformers import SentenceTransformer
 import numpy as np
+import diskcache
 
 # Load model once
 _model = None
 
-# Simple in-memory cache
-_embedding_cache = {}
+# Persistent disk cache
+_cache = diskcache.Cache(".embedding_cache")
 
 
 def load_model():
@@ -17,17 +18,17 @@ def load_model():
 
 def get_embedding(text: str) -> np.ndarray:
     """
-    Get embedding for a text, using cache if available.
+    Get embedding for text, using persistent disk cache.
     """
     if not text or not isinstance(text, str):
         return np.zeros(384)
 
-    # Check cache first
-    if text in _embedding_cache:
-        return _embedding_cache[text]
+    # Check disk cache first
+    if text in _cache:
+        return _cache[text]
 
-    # Generate embedding and cache it
+    # Generate embedding and store in cache
     model = load_model()
     embedding = model.encode(text, normalize_embeddings=True)
-    _embedding_cache[text] = embedding
+    _cache[text] = embedding
     return embedding
