@@ -14,6 +14,9 @@ app = FastAPI(
 class JobItem(BaseModel):
     job_id: int = Field(..., description="Unique job identifier")
     job_text: str = Field(..., description="Job description or requirements")
+    job_title: Optional[str] = Field("", description="Job title for profession matching")
+    skills: Optional[List[str]] = Field([], description="Required skills for this job")
+    experience_level: Optional[str] = Field("", description="Required experience level")
 
 
 class BatchMatchRequest(BaseModel):
@@ -21,6 +24,9 @@ class BatchMatchRequest(BaseModel):
     jobs: List[JobItem] = Field(..., description="List of jobs to match against")
     threshold: Optional[float] = Field(60.0, description="Minimum match score (%) to include")
     top_n: Optional[int] = Field(None, description="Return only top N matches (sorted by score)")
+    profession: Optional[str] = Field("", description="Candidate profession for role alignment")
+    skills: Optional[List[str]] = Field([], description="Candidate skills for matching")
+    experience_level: Optional[str] = Field("", description="Candidate experience level")
 
 
 class MatchResponseItem(BaseModel):
@@ -28,6 +34,7 @@ class MatchResponseItem(BaseModel):
     match_score: float
     status: str
     explanation: str
+    improvement_analysis: Optional[dict] = Field(None, description="Detailed analysis of gaps and recommendations")
 
 
 @app.get("/")
@@ -46,17 +53,25 @@ def batch_match(request: BatchMatchRequest):
 
     results = []
 
+    candidate_data = {
+        "profession": request.profession,
+        "skills": request.skills,
+        "experience_level": request.experience_level
+    }
+
     # Batch match with explanations
-    for job in jobs_list:
+    for job in request.jobs:
+        job_dict = job.dict()
         score_result = batch_match_candidate_to_jobs(
             candidate_text=request.candidate_text,
-            jobs=[job],
-            threshold=request.threshold
+            jobs=[job_dict],
+            threshold=request.threshold,
+            candidate_data=candidate_data
         )
 
         if score_result:
             # Compute TF-IDF weighted explanation
-            job_text = job["job_text"]
+            job_text = job.job_text
             explanation = explain_match(
                 candidate_text=request.candidate_text,
                 job_text=job_text,
